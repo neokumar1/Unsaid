@@ -6,8 +6,7 @@ import UnsaidPress
 enum Icon {
     /// An icon set for iconutil.
     static func write(to folder: URL) throws {
-        let letter = NSImage(contentsOf: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Support/AppIcon.icon/Assets/letter.svg").standardized)!
-        let icon = AppIcon.image(.dark, letter: letter)
+        let icon = AppIcon.image(.smile, .dark)
         for size in [16, 32, 128, 256, 512] {
             for scale in [1, 2] {
                 let pixels = size * scale

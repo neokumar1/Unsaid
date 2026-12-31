@@ -15,7 +15,7 @@ cp Support/Info.plist "$app/Contents/Info.plist"
 [[ -z ${TRY:-} ]] || plutil -replace CFBundleIdentifier -string io.github.neokumar1.Unsaid.debug "$app/Contents/Info.plist"
 # macOS takes the icon with all its looks from Assets.car, and the plain one if that's missing.
 [[ ! -f Support/Assets.car ]] || cp Support/Assets.car "$app/Contents/Resources/"
-cp Support/Unsaid.icns Support/AppIcon.icon/Assets/letter.svg LICENSE Sources/Unsaid/Resources/* "$app/Contents/Resources/"
+cp Support/Unsaid.icns LICENSE Sources/Unsaid/Resources/* "$app/Contents/Resources/"
 cp "$products/Unsaid" "$app/Contents/MacOS/Unsaid"
 # The sandbox without internet access is what lets Unsaid promise that nothing leaves the Mac.
 codesign --force --options runtime --timestamp=none --sign - --entitlements Support/Unsaid.entitlements "$app"

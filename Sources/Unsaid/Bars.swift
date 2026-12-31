@@ -1,10 +1,10 @@
 import SwiftUI
 import UnsaidCore
 
-/// The name with ink over its second half. Bring a file and the ink slides off, and the highlighter shows.
+/// The name with highlighter over its second half. Bring a file, and it slides off.
 struct Wordmark: View {
     let size: Double
-    /// How far the ink goes on after the last letter.
+    /// How far the highlighter goes on after the last letter.
     var overhang = 0.0
     var isCovered = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,12 +16,11 @@ struct Wordmark: View {
         HStack(spacing: 0) {
             Text("Un").foregroundStyle(Theme.ink)
             Text("said")
-                .foregroundStyle(.black)
-                .background { bar(Theme.highlighter, inset: 1) }
+                .foregroundStyle(Theme.ink)
                 .overlay(alignment: .leading) {
                     GeometryReader { word in
                         let width = word.size.width + size * 0.05 + overhang
-                        bar(Theme.ink, inset: 0).frame(width: width).offset(x: isCovered ? 0 : width + size * 0.05)
+                        Theme.cover.padding(.vertical, size * 0.13).padding(.leading, -size * 0.025).frame(width: width).offset(x: isCovered ? 0 : width + size * 0.05)
                     }
                 }
                 .padding(.leading, size * 0.035)
@@ -33,8 +32,6 @@ struct Wordmark: View {
         .accessibilityElement()
         .accessibilityLabel("Unsaid")
     }
-
-    private func bar(_ color: Color, inset: Double) -> some View { color.padding(.vertical, size * 0.13 + inset).padding(.horizontal, inset).padding(.leading, -size * 0.025) }
 }
 
 /// One small bar for each detail, as long as its words. Together they look like a page that's been worked on.

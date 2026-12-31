@@ -5,6 +5,8 @@ import SwiftUI
 enum Theme {
     static let highlighter = Color(nsColor: highlighterInk)
     static let highlighterInk = NSColor(srgbRed: 1, green: 0.9, blue: 0, alpha: 1)
+    /// The large piece on the start window. On white it's a little deeper, or it would look washed out, and on black a little calmer.
+    static let cover = Color(nsColor: NSColor(name: nil) { $0.isDark ? NSColor(srgbRed: 0.98, green: 0.87, blue: 0.05, alpha: 1) : NSColor(srgbRed: 1, green: 0.86, blue: 0, alpha: 1) })
     /// Around a yellow mark, so it can be told apart without seeing the colour.
     static let edge = NSColor(srgbRed: 0.72, green: 0.6, blue: 0, alpha: 1)
     /// Black on light, white on dark, the same as on a dark screenshot.

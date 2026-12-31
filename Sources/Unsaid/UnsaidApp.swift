@@ -20,7 +20,7 @@ struct UnsaidApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        IconChoice.shared.start()
+        Preferences.shared.start()
         Task.detached(priority: .utility) { await Eyes.prepare() }
     }
     func application(_ application: NSApplication, open urls: [URL]) { Inbox.shared.add(urls) }

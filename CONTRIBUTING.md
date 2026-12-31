@@ -23,7 +23,7 @@ Never add a real document to the project, a test or an issue. `make samples` wri
 
 ## The icon
 
-`Support/AppIcon.icon` is the drawing with its colours for light, dark, clear and tinted. macOS needs it as `Support/Assets.car`, and only Xcode can make that. With Xcode, run `make icon`. Without it, run **Icon** under Actions on GitHub, look at the pictures it makes, and copy its `Assets.car` to `Support`. The looks somebody can pick in Settings are drawn by `AppIcon.swift`.
+`Support/AppIcon.icon` is the drawing with its colours for light, dark, clear and tinted. macOS needs it as `Support/Assets.car`, and only Xcode can make that. With Xcode, run `make icon`. Without it, run **Icon** under Actions on GitHub, look at the pictures it makes, and copy its `Assets.car` to `Support`. The other icons in Settings are drawn by `AppIcon.swift`.
 
 ## Rules that keep it safe
 

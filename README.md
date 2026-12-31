@@ -4,7 +4,7 @@ Unsaid takes private details out of screenshots, photos and PDFs before you shar
 
 **[Download Unsaid](https://github.com/neokumar1/Unsaid/releases/latest)** for Macs with Apple silicon and macOS 26 or later. It's free and open source. macOS will warn you the first time you open it: [here's why, and what to do](#install).
 
-<img src="docs/pictures/letter.png" width="900" alt="A letter in Unsaid. Names are covered in black ink. An address, phone numbers and emails are still marked in yellow. The side panel counts 10 of 23 hidden.">
+<img src="docs/pictures/letter.png" width="900" alt="A letter in Unsaid. Names are covered in black ink. An address, phone numbers and emails are still marked in yellow. The side panel counts 10 of 21 hidden.">
 
 The letter and everyone in it are made up.
 
@@ -14,7 +14,7 @@ The letter and everyone in it are made up.
 - **Hides what you choose:** one mark, a whole kind, or everything. Draw a bar over anything it missed, or type a word to hide it on every page.
 - **Keeps PDFs searchable.** The words you didn't hide can still be found and copied.
 - **Copies a page straight to the clipboard**, for a quick screenshot in a chat.
-- **Fits in with your Mac.** The icon follows your light, dark, clear or tinted setting. Under Settings you can pick another look, which the Dock shows while Unsaid is open.
+- **Fits in with your Mac.** The window and the icon follow its look. Under Settings you can keep them light or dark, and choose between three icons.
 - **Leaves out what you can't see:** the place a photo was taken, camera details, comments, links, attachments, and text hidden in a PDF. The original is never changed.
 
 There are five ways to hide something, for everything or for one mark at a time.
