@@ -282,7 +282,7 @@ final class Desk {
     }
 
     /// Puts the page on screen on the clipboard, as a picture.
-    func copy() {
+    func copy(to board: NSPasteboard = .general) {
         let page = page
         work { source, markup, tell in
             tell(.writing(1))
@@ -290,8 +290,8 @@ final class Desk {
             tell(.checking(1))
             let check = try await Check.page(image, page, against: markup), data = try Export.encoded(image, as: .png)
             return (check, {
-                NSPasteboard.general.clearContents()
-                guard NSPasteboard.general.setData(data, forType: .png) else { throw Export.Problem.failed }
+                board.clearContents()
+                guard board.setData(data, forType: .png) else { throw Export.Problem.failed }
             }, nil)
         }
     }

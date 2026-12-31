@@ -58,7 +58,11 @@ struct Paper: Sendable {
                     while right < width - 1, right - left < size, isGap(right + 1) { right += 1 }
                     // Inside the box, a gap could be the one between two of its own words.
                     let isInside = outward < 0 ? left > start + size / 5 : right < start - size / 5
-                    if right - left + 1 >= wide || left == 0 || right == width - 1, !isInside { return (left + right + 1) / 2 }
+                    if right - left + 1 >= wide || left == 0 || right == width - 1, !isInside {
+                        // In the middle of the gap, but not far from the letters when the gap is a whole margin.
+                        let middle = (left + right + 1) / 2, near = max(2, size / 5)
+                        return outward < 0 ? max(middle, right + 1 - near) : min(middle, left + near)
+                    }
                 }
             }
             return start + outward * room

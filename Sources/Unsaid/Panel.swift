@@ -113,6 +113,8 @@ private struct KindRow: View {
                 Spacer()
                 Button(hidden == marks.count ? "Show" : "Hide") { desk.setHidden(hidden != marks.count, kind) }
                     .buttonStyle(.accessoryBar)
+                    // Its words end where the big button above ends.
+                    .padding(.trailing, -8)
                     .accessibilityLabel("\(hidden == marks.count ? "Show" : "Hide") \(kind.title)")
             }
             Bars(marks: marks, selection: desk.selection, show: desk.show)
@@ -147,13 +149,17 @@ struct StylePicker: View {
                     .accessibilityAddTraits(isChosen ? .isSelected : [])
                 }
             }
-            if desk.look.style.hasStrength {
-                Slider(value: $desk.look.strength, in: 0...1) { Text("Strength") } minimumValueLabel: { Text("Fine") } maximumValueLabel: { Text("Coarse") }
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .foregroundStyle(.secondary)
-                    .font(.callout)
+            // It keeps its place when a style has no strength, so the styles never move away from the pointer.
+            HStack(spacing: 8) {
+                Text("Fine")
+                Slider(value: $desk.look.strength, in: 0...1) { Text("Strength") }.labelsHidden().controlSize(.small).tint(Theme.ink)
+                Text("Coarse")
             }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .opacity(desk.look.style.hasStrength ? 1 : 0)
+            .disabled(!desk.look.style.hasStrength)
+            .accessibilityHidden(!desk.look.style.hasStrength)
         }
     }
 }

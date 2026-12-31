@@ -7,6 +7,7 @@ struct DeskView: View {
     @State private var isTargeted = false
     @State private var password = ""
     @State private var asksAbout: Way?
+    @State private var window: NSWindow?
     @Environment(\.undoManager) private var undo
     @Environment(\.openWindow) private var openWindow
 
@@ -16,6 +17,7 @@ struct DeskView: View {
     var body: some View {
         content
             .frame(minWidth: 780, minHeight: 540)
+            .background { WindowFinder { window = $0 } }
             .navigationTitle(desk.isEmpty ? "Unsaid" : desk.name)
             .navigationSubtitle(desk.pageCount > 1 ? "Page \(desk.page + 1) of \(desk.pageCount)" : "")
             .toolbar { if !desk.isEmpty { tools } }
@@ -80,8 +82,10 @@ struct DeskView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = Desk.types
         panel.allowsMultipleSelection = true
-        guard panel.runModal() == .OK else { return }
-        panel.urls.forEach(open)
+        guard let window else { return }
+        panel.beginSheetModal(for: window) { answer in
+            if answer == .OK { panel.urls.forEach(open) }
+        }
     }
 
     private func drop(_ items: [NSItemProvider]) -> Bool {
@@ -119,8 +123,30 @@ struct DeskView: View {
         panel.showsContentTypes = desk.savedTypes.count > 1
         panel.nameFieldStringValue = desk.suggestedName
         panel.message = "The original stays as it is."
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        desk.save(to: url)
+        // On the window it belongs to, where it waits until the question before it is gone.
+        guard let window else { return }
+        panel.beginSheetModal(for: window) { answer in
+            if answer == .OK, let url = panel.url { desk.save(to: url) }
+        }
+    }
+}
+
+/// Tells which window a view is in, for the panels that belong on it.
+private struct WindowFinder: NSViewRepresentable {
+    let found: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> Finder { Finder(found) }
+    func updateNSView(_ view: Finder, context: Context) {}
+
+    final class Finder: NSView {
+        private let found: (NSWindow?) -> Void
+        init(_ found: @escaping (NSWindow?) -> Void) { self.found = found; super.init(frame: .zero) }
+        required init?(coder: NSCoder) { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // SwiftUI is still busy with this view.
+            Task { found(window) }
+        }
     }
 }
 

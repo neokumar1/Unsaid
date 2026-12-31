@@ -113,6 +113,20 @@ private let secret = "Call Daniel Okafor at (312) 555-0148\nor write to daniel.o
         #expect(FileManager.default.fileExists(atPath: file.path) && desk.report?.finish == nil)
     }
 
+    @Test func copiesACheckedPage() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let desk = try await opened(Paper.pdf(["Nothing here", secret]))
+        desk.page = 1
+        desk.setHidden(true)
+        desk.copy(to: board)
+        try await wait(for: desk) { $0.job == nil }
+        #expect(desk.problem == nil && desk.note?.contains("3 hidden, 0 readable") == true)
+        let copied = try await opened(try #require(board.data(forType: .png)), "Copied.png")
+        #expect(copied.markup.marks.isEmpty)
+        #expect(copied.readings[0]?.seen.ranges(of: "or write to").count == 1)
+    }
+
     @Test func explainsWhatItCannotOpen() {
         let desk = Desk()
         desk.open(Data("hello".utf8), named: "Notes.pdf")

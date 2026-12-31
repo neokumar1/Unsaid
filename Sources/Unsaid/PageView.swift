@@ -44,7 +44,9 @@ final class PageScroller: NSScrollView {
         maxMagnification = 8
         drawsBackground = true
         backgroundColor = Theme.desk
-        contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0)
+        automaticallyAdjustsContentInsets = false
+        contentInsets = NSEdgeInsets(top: 28, left: 0, bottom: 28, right: 0)
+        scrollerInsets = NSEdgeInsets(top: -28, left: 0, bottom: -28, right: 0)
         NotificationCenter.default.addObserver(self, selector: #selector(zoomed), name: NSScrollView.didEndLiveMagnifyNotification, object: self)
     }
 
@@ -67,7 +69,7 @@ final class PageScroller: NSScrollView {
 
     private func fit() {
         guard fits, let image = sheet.image, contentSize.width > 60 else { return }
-        let room = CGSize(width: contentSize.width - 64, height: contentSize.height - 64)
+        let room = CGSize(width: contentSize.width - 64, height: contentSize.height - 56)
         // A letter is easier to read at the width of the window than as a whole.
         let whole = min(room.width / Double(image.width), room.height / Double(image.height)), wide = room.width / Double(image.width)
         let scale = image.height > image.width ? min(wide, whole * 1.7) : whole
@@ -75,7 +77,8 @@ final class PageScroller: NSScrollView {
         guard abs(new - magnification) > 0.0005 else { return }
         magnification = new
         sheet.rescale()
-        sheet.scroll(CGPoint(x: 0, y: 0))
+        contentView.setBoundsOrigin(contentView.constrainBoundsRect(CGRect(origin: CGPoint(x: 0, y: -100_000), size: contentView.bounds.size)).origin)
+        reflectScrolledClipView(contentView)
     }
 
     func zoom(by factor: Double) {
