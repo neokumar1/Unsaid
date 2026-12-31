@@ -14,6 +14,7 @@ The letter and everyone in it are made up.
 - **Hides what you choose:** one mark, a whole kind, or everything. Draw a bar over anything it missed, or type a word to hide it on every page.
 - **Keeps PDFs searchable.** The words you didn't hide can still be found and copied.
 - **Copies a page straight to the clipboard**, for a quick screenshot in a chat.
+- **Fits in with your Mac.** The icon follows your light, dark, clear or tinted setting. Under Settings you can pick another look, which the Dock shows while Unsaid is open.
 - **Leaves out what you can't see:** the place a photo was taken, camera details, comments, links, attachments, and text hidden in a PDF. The original is never changed.
 
 There are five ways to hide something, for everything or for one mark at a time.

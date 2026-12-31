@@ -14,11 +14,15 @@ struct UnsaidApp: App {
             .windowToolbarStyle(.unified(showsTitle: true))
             .restorationBehavior(.disabled)
             .commands { Menus() }
+        Settings { SettingsView() }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    func applicationDidFinishLaunching(_ notification: Notification) { Task.detached(priority: .utility) { await Eyes.prepare() } }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        IconChoice.shared.start()
+        Task.detached(priority: .utility) { await Eyes.prepare() }
+    }
     func application(_ application: NSApplication, open urls: [URL]) { Inbox.shared.add(urls) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

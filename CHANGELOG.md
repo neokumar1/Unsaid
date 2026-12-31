@@ -11,3 +11,4 @@ The first version.
 - Saves a clean copy that keeps PDFs searchable, or copies the page to the clipboard
 - Checks every copy by trying to read what you hid
 - Leaves out locations, camera details, comments, links, attachments and titles
+- An icon for light, dark, clear and tinted, with a choice of its own in Settings

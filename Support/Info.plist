@@ -14,6 +14,7 @@
 	</array>
 	<key>CFBundleExecutable</key><string>Unsaid</string>
 	<key>CFBundleIconFile</key><string>Unsaid</string>
+	<key>CFBundleIconName</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>io.github.neokumar1.Unsaid</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 	<key>CFBundleName</key><string>Unsaid</string>

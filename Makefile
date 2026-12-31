@@ -16,9 +16,10 @@ samples: ## Write made-up documents to build/samples
 recall: ## Count the words the text reader misses on made-up pages
 	@scripts/swift.sh run -c release UnsaidRender recall build
 
-icon: ## Make the app icon again after changing it
+icon: ## Make the app icon again after changing it. All its looks take Xcode, see scripts/icon.sh
 	@scripts/swift.sh run -c release UnsaidRender icon build/Unsaid.iconset
 	@iconutil -c icns build/Unsaid.iconset -o Support/Unsaid.icns
+	@scripts/icon.sh
 
 release: ## Make build/release/Unsaid.dmg
 	@scripts/release.sh
