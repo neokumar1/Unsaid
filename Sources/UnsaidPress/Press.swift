@@ -10,8 +10,16 @@ import UnsaidCore
 public enum Press {
     public static func cover(_ image: CGImage, with marks: [Mark], in markup: Markup) -> CGImage? {
         guard let canvas = Canvas(image) else { return nil }
-        let labels = markup.labels
-        for mark in marks { canvas.cover(mark, look: markup.look(of: mark), label: labels[mark.id]) }
+        let labels = markup.labels, size = CGSize(width: image.width, height: image.height)
+        // Large ones last: a bar goes over what lies under it. Each is made from the page as it was, the way it's shown on screen.
+        for mark in marks.sorted(by: { $0.area < $1.area }) {
+            for (index, box) in mark.boxes.enumerated() {
+                let place = Canvas.pixels(box, in: size)
+                guard place.width >= 1, place.height >= 1 else { continue }
+                guard let patch = patch(of: image, box: index, of: mark, look: markup.look(of: mark), label: labels[mark.id]) else { return nil }
+                canvas.draw(patch, in: place)
+            }
+        }
         return canvas.context.makeImage()
     }
 
@@ -45,8 +53,9 @@ final class Canvas {
             .intersection(CGRect(origin: .zero, size: size))
     }
 
-    func cover(_ mark: Mark, look: Look, label: String?) {
-        for (index, box) in mark.boxes.enumerated() { cover(Self.pixels(box, in: size), index: index, of: mark, look: look, label: index == 0 ? label : nil) }
+    func draw(_ patch: CGImage, in box: CGRect) {
+        context.interpolationQuality = .none
+        context.draw(patch, in: flipped(box))
     }
 
     func cover(_ box: CGRect, index: Int, of mark: Mark, look: Look, label: String?) {

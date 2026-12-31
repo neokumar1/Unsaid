@@ -1,10 +1,11 @@
 import CoreGraphics
 import Foundation
+import TestPaper
 import Testing
 import UnsaidCore
 import UnsaidPress
 
-private func pixels(_ image: CGImage) -> [UInt8] {
+func pixels(_ image: CGImage) -> [UInt8] {
     var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
     let context = CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
     context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
@@ -55,13 +56,20 @@ private func pixels(_ image: CGImage) -> [UInt8] {
         #expect(before[..<below] != after[..<below])
     }
 
+    /// Large bars go on top, so a label or a pattern below doesn't show through.
+    @Test(arguments: Style.allCases) func aBarCoversWhatLiesUnderIt(_ style: Style) throws {
+        let page = Paper.picture("Marta Lindqvist"), name = Mark(.name, "Marta", boxes: [CGRect(x: 0.05, y: 0.13, width: 0.2, height: 0.12)]), line = Mark(.drawn, "Marta Lindqvist", boxes: [bar], isHidden: true)
+        let markup = Markup(marks: [line, name], look: Look(style)), whole = try #require(Press.cover(page, with: markup.hidden, in: markup))
+        let patch = try #require(Press.patch(of: page, box: 0, of: line, look: markup.look, label: markup.labels[line.id]))
+        #expect(pixels(patch) == pixels(whole.cropping(to: CGRect(x: 48, y: 48, width: patch.width, height: patch.height))!))
+    }
+
     /// The preview is what gets saved.
     @Test(arguments: Style.allCases) func previewMatchesTheCopy(_ style: Style) throws {
         let page = Paper.picture("Marta Lindqvist"), mark = Mark(.name, "Marta Lindqvist", boxes: [bar], isHidden: true), markup = Markup(marks: [mark], look: Look(style))
         let patch = try #require(Press.patch(of: page, box: 0, of: mark, look: markup.look, label: markup.labels[mark.id]))
         let whole = try #require(Press.cover(page, with: [mark], in: markup))
         let place = CGRect(x: (bar.minX * 1200).rounded(.down), y: (bar.minY * 400).rounded(.down), width: Double(patch.width), height: Double(patch.height))
-        // The edge of a dot may be rounded another way.
-        #expect(zip(pixels(patch), pixels(whole.cropping(to: place)!)).allSatisfy { abs(Int($0) - Int($1)) <= (style == .dots ? 3 : 0) })
+        #expect(pixels(patch) == pixels(whole.cropping(to: place)!))
     }
 }

@@ -28,8 +28,8 @@ public struct Check: Sendable {
         var check = Check(hidden: markup.hidden.count, leftovers: source.extras)
         for page in source.sizes.indices {
             try Task.checkCancellation()
-            // The same reading as for a new file: what can be seen, and what the file says it says.
-            let reading = try await source.read(page: page)
+            // Read like a new file: what can be seen, and what the file says it says.
+            let reading = try await source.words(page: page)
             check.look(at: reading, markup)
             progress(page + 1)
         }
@@ -45,11 +45,13 @@ public struct Check: Sendable {
 
     private mutating func look(at reading: Source.Reading, _ markup: Markup) {
         var done: Set<String> = []
-        for mark in markup.hidden where mark.kind != .face {
-            // Two letters say too little to look for them everywhere.
-            guard Words.plain(mark.text).filter({ $0 != " " }).count > 2, done.insert(Words.plain(mark.text)).inserted else { continue }
+        let hidden = markup.hidden
+        for mark in hidden where mark.kind != .face {
+            // Two letters say too little to look for them everywhere, unless they're somebody's name.
+            let plain = Words.plain(mark.text)
+            guard mark.kind == .name || plain.filter({ $0 != " " }).count > 2, done.insert(plain).inserted else { continue }
             for found in Source.marks(saying: mark.text, kind: mark.kind, in: reading, invisibleToo: true) {
-                let below = markup.hidden.contains { $0.page == reading.page && $0.covers(found) }
+                let below = hidden.contains { $0.page == reading.page && $0.covers(found) }
                 leaks.append(Leak(text: mark.text, kind: mark.kind, page: reading.page, isUnderMark: below, boxes: found.boxes))
             }
         }

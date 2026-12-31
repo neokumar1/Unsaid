@@ -28,10 +28,10 @@ struct Paper: Sendable {
         return high - low
     }
 
-    /// Whether nothing can be seen there, as with white text on white paper.
+    /// Whether nothing is there, as with white text on white paper. The faintest grey is something: it gets into the copy, and more contrast brings it back.
     func isBlank(_ box: CGRect) -> Bool {
         let (x, y) = pixels(box)
-        return spread(x: x, y: y) < 12
+        return spread(x: x, y: y) == 0
     }
 
     /// The box, moved so that its edges run through the gaps around the words instead of through a letter.
@@ -44,7 +44,7 @@ struct Paper: Sendable {
             return CGRect(x: (Double(x.lowerBound) - room) / Double(width), y: (Double(y.lowerBound) - room) / Double(height), width: (Double(x.count) + room * 2) / Double(width), height: (Double(y.count) + room * 2) / Double(height))
                 .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
         }
-        let size = y.count, contrast = max(12, spread(x: x, y: y) / 4)
+        let size = y.count, contrast = max(1, spread(x: x, y: y) / 4)
         let room = max(1, size / 10), top = max(0, y.lowerBound - room), bottom = min(height, y.upperBound + room), rows = top..<bottom
 
         func isGap(_ column: Int) -> Bool { spread(x: column..<column + 1, y: rows) < contrast }

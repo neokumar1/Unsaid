@@ -105,7 +105,7 @@ private struct KindRow: View {
     let desk: Desk, kind: Kind
 
     var body: some View {
-        let marks = desk.markup.marks.filter { $0.kind == kind }, hidden = marks.count(where: \.isHidden)
+        let marks = desk.markup.outcome.filter { $0.kind == kind }, hidden = marks.count(where: \.isHidden)
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(kind.title).fontWeight(.semibold)
@@ -166,7 +166,6 @@ struct StylePicker: View {
 
 private struct Swatch: View {
     let look: Look
-    @Environment(\.displayScale) private var scale
 
     var body: some View {
         if let image = Self.image(look) { Image(decorative: image, scale: 4).resizable().aspectRatio(contentMode: .fit).padding(.horizontal, 6) }

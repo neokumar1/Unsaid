@@ -14,6 +14,8 @@ public struct Words: Sendable {
     public private(set) var string = ""
     public private(set) var all: [Word] = []
     private var lines = 0, length = 0
+    /// Without capitals and accents, and every plain word once. Kept, because many names are looked for on many pages.
+    private var folded = "", said: Set<String> = []
 
     public init() {}
 
@@ -21,12 +23,14 @@ public struct Words: Sendable {
     public mutating func add(line words: [(text: String, box: CGRect)]) {
         let words = words.filter { !$0.text.isEmpty }
         guard !words.isEmpty else { return }
-        if !string.isEmpty { string += "\n"; length += 1 }
+        if !string.isEmpty { string += "\n"; folded += "\n"; length += 1 }
         for (index, word) in words.enumerated() {
-            if index > 0 { string += " "; length += 1 }
+            if index > 0 { string += " "; folded += " "; length += 1 }
             let size = word.text.utf16.count
             all.append(Word(range: NSRange(location: length, length: size), box: word.box, line: lines))
             string += word.text
+            folded += Self.folded(word.text)
+            said.formUnion(Self.runs(word.text))
             length += size
         }
         lines += 1
@@ -56,17 +60,30 @@ public struct Words: Sendable {
         return boxes.map(\.box)
     }
 
-    /// Every place that says this, whatever the capitals, accents and line breaks.
-    public func ranges(of text: String) -> [NSRange] {
-        let parts = text.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: Self.folded(String($0))) }
-        guard !parts.isEmpty, let search = try? NSRegularExpression(pattern: parts.joined(separator: "\\s+")) else { return [] }
-        let page = Self.folded(string) as NSString
+    /// Whether all of these words are on the page, wherever they are. Most names aren't on most pages, and this says so quickly.
+    /// Chinese and Japanese have neither spaces nor capitals, so there it can't tell.
+    func hasWords(of text: String) -> Bool { Self.runs(text).allSatisfy { said.contains($0) || !$0.first!.isCased && !$0.first!.isNumber } }
+    /// Letters and digits by themselves: "Okafor2024" says Okafor too.
+    private static func runs(_ text: String) -> [String] { plain(text).split(separator: " ").flatMap { $0.split(whereSeparator: \.isNumber) + $0.split { !$0.isNumber } }.map(String.init) }
+
+    /// Every place that says this, whatever the capitals, accents and line breaks. Part of a word finds the word around it,
+    /// unless only whole words count: "Ian" isn't in "Canadian". A digit may stand next to a letter, as in "SSN521-44-7093".
+    public func ranges(of text: String, whole: Bool = false) -> [NSRange] {
+        if whole, !hasWords(of: text) { return [] }
         // Folding can change the length of rare letters, and then every place after them would be off.
-        guard page.length == (string as NSString).length else {
-            guard let search = try? NSRegularExpression(pattern: text.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: String($0)) }.joined(separator: "\\s+"), options: .caseInsensitive) else { return [] }
-            return search.matches(in: string, range: NSRange(location: 0, length: (string as NSString).length)).map(\.range)
+        let folds = folded.utf16.count == length, page = folds ? folded : string
+        let parts = text.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: folds ? Self.folded(String($0)) : String($0)) }
+        let isWord = { (letter: Character?) in letter.map { $0.isLetter || $0.isNumber } == true }, first = parts.first?.first, last = parts.last?.last
+        let before = isWord(first) && !whole ? #"[\p{L}\p{M}\p{N}]*"# : "", after = !isWord(last) ? "" : !whole ? #"[\p{L}\p{M}\p{N}]*"# : last!.isNumber ? #"(?!\p{N})"# : last!.isCased ? #"(?![\p{L}\p{M}])"# : ""
+        // Between two words there's a space. Next to a bracket or an @, the text reader doesn't always see one.
+        let words = parts.dropFirst().reduce(parts.first ?? "") { $0 + (isWord($0.last) && isWord($1.first) ? "\\s+" : "\\s*") + $1 }
+        guard !parts.isEmpty, let search = try? NSRegularExpression(pattern: before + words + after, options: folds ? [] : .caseInsensitive) else { return [] }
+        return search.matches(in: page, range: NSRange(location: 0, length: length)).map(\.range).filter { range in
+            guard whole else { return true }
+            if let first, range.location > 0, let letter = self.text(in: NSRange(location: range.location - 1, length: 1)).first, first.isCased && letter.isLetter || first.isNumber && letter.isNumber { return false }
+            // The name An isn't the word "an".
+            return text.count > 2 || text.first?.isUppercase != true || self.text(in: range).first?.isUppercase == true
         }
-        return search.matches(in: page as String, range: NSRange(location: 0, length: page.length)).map(\.range)
     }
 
     private static func folded(_ text: String) -> String { text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil) }

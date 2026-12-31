@@ -48,6 +48,8 @@ final class Desk {
     @ObservationIgnored private var arrived: [Mark] = []
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var working: Task<Void, Never>?
+    /// Counts the copies, because a cancelled one can still be ending when the next one begins.
+    @ObservationIgnored private var copies = 0
     @ObservationIgnored private var showing: Task<Void, Never>?
 
     var isEmpty: Bool { source == nil }
@@ -85,11 +87,17 @@ final class Desk {
         }
     }
 
-    /// Takes a picture, a PDF or a file from the clipboard.
-    func paste(from board: NSPasteboard = .general) {
-        if let url = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first { open(url); return }
+    /// Opens a picture, a PDF or a file from the clipboard, in this window or another one.
+    func paste(from board: NSPasteboard = .general, otherwise newWindow: () -> Void) {
+        if let url = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])?.first { Inbox.shared.open(in: self, otherwise: newWindow) { $0.open(url) }; return }
         for (type, name) in [(NSPasteboard.PasteboardType.pdf, "Pasted.pdf"), (.png, "Pasted.png"), (.tiff, "Pasted.png")] {
-            if let data = board.data(forType: type) { open(data, named: name); return }
+            if var data = board.data(forType: type) {
+                // A TIFF on the clipboard can hold one picture in several sizes. Those aren't pages.
+                let sizes = type == .tiff ? NSBitmapImageRep.imageReps(with: data) : []
+                if sizes.count > 1, let largest = sizes.max(by: { $0.pixelsWide < $1.pixelsWide }) as? NSBitmapImageRep { data = largest.tiffRepresentation ?? data }
+                Inbox.shared.open(in: self, otherwise: newWindow) { [data] in $0.open(data, named: name) }
+                return
+            }
         }
         problem = "There's no picture or PDF on the clipboard."
     }
@@ -139,8 +147,11 @@ final class Desk {
                 }
             }
             guard !Task.isCancelled else { return }
-            let names = markup.marks.filter { $0.kind == .name }.map(\.text)
-            for page in readings.keys.sorted() { arrive(Source.marks(naming: names, in: readings[page]!)) }
+            let names = markup.marks.filter { $0.kind == .name }.map(\.text), pages = readings
+            // Many names on many pages take a while, and the window shouldn't wait for them.
+            let named = await Task.detached { pages.keys.sorted().flatMap { Source.marks(naming: names, in: pages[$0]!) } }.value
+            guard !Task.isCancelled else { return }
+            arrive(named)
             // Without a reading there's no telling what's on the page, so nothing can be saved.
             guard failed.isEmpty else { close(); problem = "Unsaid couldn't read page \(failed.sorted().map(String.init).joined(separator: ", ")), so it can't say what's private there."; return }
             isReading = false
@@ -148,9 +159,8 @@ final class Desk {
     }
 
     private func arrive(_ marks: [Mark]) {
-        let new = marks.filter { new in !markup.marks.contains { $0.covers(new) || new.covers($0) } }
-        arrived += new
-        markup.marks += new
+        arrived += marks
+        marks.forEach { markup.add($0) }
         markup.sort()
     }
 
@@ -173,19 +183,22 @@ final class Desk {
     private func restore(_ state: (Markup, Int), _ title: String) {
         change(title) { markup in
             markup = state.0
-            markup.marks += arrived[state.1...]
+            arrived[state.1...].forEach { markup.add($0) }
             markup.sort()
         }
         if let selection, markup[selection] == nil { self.selection = nil }
     }
 
     func toggle(_ id: Mark.ID) {
-        guard let mark = markup[id] else { return }
-        change(mark.isHidden ? "Show" : "Hide") { $0[id]?.isHidden.toggle() }
+        guard let mark = markup.outcome.first(where: { $0.id == id }) else { return }
+        // To show a detail, what lies over it has to go too.
+        change(mark.isHidden ? "Show" : "Hide") { $0.setHidden(!mark.isHidden) { $0.id == id || mark.isHidden && $0.covers(mark) } }
     }
 
     func setHidden(_ isHidden: Bool, _ kind: Kind? = nil) {
-        change(isHidden ? "Hide" : "Show") { $0.setHidden(isHidden) { kind == nil || $0.kind == kind } }
+        // To show a kind, the bars over it have to go too.
+        let below = isHidden || kind == nil ? [] : markup.hidden.filter { $0.kind == kind }
+        change(isHidden ? "Hide" : "Show") { $0.setHidden(isHidden) { mark in kind == nil || mark.kind == kind || mark.kind.isByHand && below.contains { mark.covers($0) } } }
     }
 
     func remove(_ id: Mark.ID) {
@@ -199,11 +212,9 @@ final class Desk {
         let found = readings.keys.sorted().flatMap { Source.marks(saying: text, kind: kind, in: readings[$0]!) }
         change("Hide “\(text)”") { markup in
             for mark in found {
-                if let known = markup.marks.firstIndex(where: { $0.covers(mark) }) { markup.marks[known].isHidden = true } else {
+                if let known = markup.marks.firstIndex(where: { $0.covers(mark, entirely: true) }) { markup.marks[known].isHidden = true } else {
                     var mark = mark
                     mark.isHidden = true
-                    // The new one takes over from a smaller one below it.
-                    markup.marks.removeAll { mark.covers($0) }
                     markup.marks.append(mark)
                 }
             }
@@ -264,12 +275,17 @@ final class Desk {
     /// A test replaces this with one that hides nothing.
     @ObservationIgnored var press: (Source, Markup, Export.Format, @escaping Export.Progress) async throws -> Data = { try await Export.copy(of: $0, $1, as: $2, progress: $3) }
 
-    var suggestedName: String { ((name as NSString).deletingPathExtension) + " clean" }
-    /// A photo stays a photo, everything else keeps its sharp edges.
-    var savedTypes: [UTType] { source?.isPDF == true ? [.pdf] : original == .jpeg || original == .heic ? [.jpeg, .png] : [.png, .jpeg] }
+    /// The name of the file could tell what the pages no longer say.
+    var suggestedName: String {
+        let title = (name as NSString).deletingPathExtension, plain = Words.plain(title), words = plain.split(separator: " ")
+        let tells = markup.hidden.contains { Words.plain($0.text).split(separator: " ").contains { words.contains($0) || $0.count > 2 && plain.contains($0) } }
+        return tells ? "Clean copy" : title + " clean"
+    }
+    /// A photo stays a photo, everything else keeps its sharp edges. Only a PDF has room for several pages.
+    var savedTypes: [UTType] { source?.isPDF == true || pageCount > 1 ? [.pdf] : original == .jpeg || original == .heic ? [.jpeg, .png] : [.png, .jpeg] }
 
     func save(to url: URL) {
-        let format: Export.Format = source?.isPDF == true ? .pdf : UTType(filenameExtension: url.pathExtension) == .jpeg ? .jpeg : .png
+        let format: Export.Format = savedTypes == [.pdf] ? .pdf : UTType(filenameExtension: url.pathExtension) == .jpeg ? .jpeg : .png
         work { source, markup, tell in
             let data = try await self.press(source, markup, format) { page in tell(.writing(page)) }
             let check = try await Check.copy(data, against: markup) { page in tell(.checking(page)) }
@@ -302,10 +318,12 @@ final class Desk {
     private func work(_ body: @escaping Work) {
         guard canSave, let source else { return }
         job = .writing(0)
+        copies += 1
+        let copy = copies
         working = Task {
-            defer { job = nil }
+            defer { if copy == copies { job = nil } }
             do {
-                let (check, finish, url) = try await body(source, markup) { job in Task { @MainActor in if self.job != nil { self.job = job } } }
+                let (check, finish, url) = try await body(source, markup) { job in Task { @MainActor in if self.job != nil, copy == self.copies { self.job = job } } }
                 guard !Task.isCancelled else { return }
                 if check.failed {
                     problem = check.leftovers.isEmpty
@@ -316,12 +334,13 @@ final class Desk {
                 var report = Report(hidden: check.hidden, elsewhere: check.elsewhere, leftBehind: source.extras, file: url)
                 if check.elsewhere.isEmpty {
                     try finish()
-                    isEdited = false
+                    left(as: url)
                 } else {
                     report.finish = finish
                 }
                 if url == nil, check.elsewhere.isEmpty { tell("Copied. \(check.hidden) hidden, 0 readable.") } else { self.report = report }
-            } catch is CancellationError {} catch {
+            } catch {
+                guard !Task.isCancelled else { return }
                 problem = "The copy couldn't be saved. \(error is Export.Problem ? "Please try again." : error.localizedDescription)"
             }
         }
@@ -331,11 +350,14 @@ final class Desk {
     func finish(_ waiting: Report) {
         do {
             try waiting.finish?()
-            isEdited = false
+            left(as: waiting.file)
             report = nil
             if waiting.file == nil { tell("Copied.") } else { report = Report(hidden: waiting.hidden, elsewhere: waiting.elsewhere, leftBehind: waiting.leftBehind, file: waiting.file) }
         } catch { problem = "The copy couldn't be saved. \(error.localizedDescription)" }
     }
+
+    /// One page on the clipboard isn't the whole document.
+    private func left(as file: URL?) { if file != nil || pageCount == 1 { isEdited = false } }
 
     func cancel() { working?.cancel(); job = nil }
 

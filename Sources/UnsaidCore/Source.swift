@@ -18,7 +18,8 @@ public actor Source {
     private let picture: CGImageSource?
 
     /// Enough for small print, and what a saved page has too.
-    static let dotsPerInch = 200.0, longest = 5000.0
+    public static let dotsPerInch = 200.0
+    static let longest = 5000.0
 
     public init(data: Data, password: String? = nil) throws {
         if data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil {
@@ -123,12 +124,17 @@ public actor Source {
         }
     }
 
+    /// Only the words, for the check.
+    public func words(page: Int) async throws -> Reading { try await words(on: image(page: page), page: page) }
+
+    private func words(on image: CGImage, page: Int) async throws -> Reading {
+        Reading(page: page, image: image, seen: try await Eyes.read(image), written: written(page: page))
+    }
+
     public func read(page: Int) async throws -> Reading {
-        let image = try image(page: page), written = written(page: page)
-        async let words = Eyes.read(image)
+        let image = try image(page: page)
         async let faces = Eyes.faces(image)
-        let seen = try await words
-        var reading = Reading(page: page, image: image, seen: seen, written: written)
+        var reading = try await words(on: image, page: page)
         reading.marks = Self.marks(for: { Detector.find(in: $0.string).map { ($0.kind, $0.range) } }, in: reading)
         reading.marks += try await faces.map { Mark(.face, page: page, boxes: [$0]) }
         return reading
@@ -152,9 +158,9 @@ public actor Source {
         return marks
     }
 
-    /// Marks for every place on this page that says `text`.
+    /// Marks for every place on this page that says `text`. Someone who types a part of a word means the word, everything else is looked for as it is.
     public static func marks(saying text: String, kind: Kind, in reading: Reading, invisibleToo: Bool = false) -> [Mark] {
-        marks(for: { words in words.ranges(of: text).map { (kind, $0) } }, in: reading, invisibleToo: invisibleToo)
+        marks(for: { words in words.ranges(of: text, whole: kind != .search).map { (kind, $0) } }, in: reading, invisibleToo: invisibleToo)
     }
 
     /// Marks for people who were found somewhere in the document and are named on this page too.
@@ -195,9 +201,11 @@ public actor Source {
 }
 
 extension Mark {
-    /// Whether most of the other mark lies under this one.
-    public func covers(_ other: Mark) -> Bool {
-        page == other.page && other.boxes.allSatisfy { box in boxes.contains { $0.intersection(box).area > box.area * 0.5 } }
+    public var area: Double { boxes.reduce(0) { $0 + $1.area } }
+
+    /// Whether most of the other mark lies under this one, or as good as all of it.
+    public func covers(_ other: Mark, entirely: Bool = false) -> Bool {
+        page == other.page && other.boxes.allSatisfy { box in boxes.contains { $0.intersection(box).area > box.area * (entirely ? 0.9 : 0.5) } }
     }
 }
 

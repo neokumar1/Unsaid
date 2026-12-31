@@ -16,6 +16,8 @@ public enum Export {
 
     public static func copy(of source: Source, _ markup: Markup, as format: Format, progress: Progress = { _ in }) async throws -> Data {
         guard format == .pdf else {
+            // A picture has room for one page. Leaving out the others without a word is the one thing this must never do.
+            guard source.sizes.count == 1 else { throw Problem.failed }
             let image = try await page(0, of: source, markup)
             progress(1)
             return try encoded(image, as: format)
@@ -30,7 +32,8 @@ public enum Export {
             let words = try await Eyes.read(image)
             let packed = try encoded(image, as: .jpeg)
             guard let provider = CGDataProvider(data: packed as CFData), let picture = CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent) else { throw Problem.failed }
-            let paper = CGRect(origin: .zero, size: size)
+            // Points for a PDF. A scanned picture counts in pixels, and gets as many of them to the inch as reading gives it back.
+            let scale = source.isPDF ? 1 : 72 / Source.dotsPerInch, paper = CGRect(x: 0, y: 0, width: size.width * scale, height: size.height * scale)
             context.beginPDFPage([kCGPDFContextMediaBox: withUnsafeBytes(of: paper) { Data($0) }] as CFDictionary)
             context.draw(picture, in: paper)
             let covered = markup.hidden.filter { $0.page == index && markup.look(of: $0).style != .label }.flatMap(\.boxes)

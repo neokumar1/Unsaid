@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// The empty window: the name, as large as it fits, waiting for a file.
 struct Poster: View {
-    let desk: Desk, isTargeted: Bool, choose: () -> Void
+    let isTargeted: Bool, choose: () -> Void, paste: () -> Void
 
     var body: some View {
         GeometryReader { window in
@@ -20,7 +20,7 @@ struct Poster: View {
                         Text("Unsaid marks what looks private. You decide what goes.").foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Paste") { desk.paste() }.controlSize(.large).help("Open what's on the clipboard (⌘V)")
+                    Button("Paste", action: paste).controlSize(.large).help("Open what's on the clipboard (⌘V)")
                     Button("Choose File…", action: choose).controlSize(.large).buttonStyle(InkButton())
                 }
             }

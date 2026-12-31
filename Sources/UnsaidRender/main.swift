@@ -39,7 +39,7 @@ case "clean":
     let start = ContinuousClock.now
     for page in source.sizes.indices { readings.append(try await source.read(page: page)); markup.marks += readings.last!.marks }
     names = markup.marks.filter { $0.kind == .name }.map(\.text)
-    for reading in readings { markup.marks += Source.marks(naming: names, in: reading).filter { new in !markup.marks.contains { $0.covers(new) || new.covers($0) } } }
+    for reading in readings { Source.marks(naming: names, in: reading).forEach { markup.add($0) } }
     markup.sort()
     print("Read \(source.sizes.count) pages in \(ContinuousClock.now - start). Besides the pages: \(source.extras)")
     for mark in markup.marks { print("  \(mark.page + 1) \(mark.kind.title): \(mark.text) \(mark.boxes.count > 1 ? "(\(mark.boxes.count) lines)" : "")") }

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import PDFKit
+import TestPaper
 import Testing
 import UniformTypeIdentifiers
 import UnsaidCore
@@ -91,7 +92,51 @@ private let secret = "Call Daniel Okafor at (312) 555-0148\nor write to daniel.o
         #expect(!(try await Check.copy(copy, against: markup)).failed)
     }
 
+    /// A scanner puts several pages in one TIFF.
+    @Test func savesEveryPageOfATIFF() async throws {
+        let data = NSMutableData(), file = CGImageDestinationCreateWithData(data, UTType.tiff.identifier as CFString, 2, nil)!
+        for text in [secret, "Second page. The kitchen is fine again.\nMarta Lindqvist, (503) 555-0172"] { CGImageDestinationAddImage(file, Paper.picture(text, width: 1700, height: 2200, size: 36), nil) }
+        CGImageDestinationFinalize(file)
+        let source = try Source(data: data as Data), markup = try await hideAll(source)
+        await #expect(throws: Export.Problem.self) { try await Export.copy(of: source, markup, as: .png) }
+        let copy = try await Export.copy(of: source, markup, as: .pdf), check = try await Check.copy(copy, against: markup), pdf = try #require(PDFDocument(data: copy))
+        #expect(!check.failed && check.leaks.isEmpty && pdf.pageCount == 2 && pdf.page(at: 1)?.string?.contains("kitchen is fine") == true)
+        // A letter, not a poster.
+        #expect(pdf.page(at: 0)?.bounds(for: .mediaBox).size == CGSize(width: 612, height: 792))
+    }
+
+    /// Nearly white on white. Nobody sees it, but more contrast would bring it back.
+    @Test(arguments: [0.6, 0.94, 0.98]) func hidesFaintWordsToo(_ grey: Double) async throws {
+        let source = try Source(data: Paper.pdf([secret], ink: CGColor(srgbRed: grey, green: grey, blue: grey, alpha: 1))), markup = try await hideAll(source)
+        #expect(Set(markup.marks.map(\.kind)) == [.name, .phone, .email])
+        let words = try await source.words(page: 0).written, page = try await Export.page(0, of: source, markup)
+        // Not one point of a hidden word may be left, and what isn't hidden is still there.
+        for word in words.all {
+            let isHidden = markup.marks.contains { $0.boxes.contains { $0.contains(CGPoint(x: word.box.midX, y: word.box.midY)) } }
+            let part = CGRect(x: word.box.minX * Double(page.width), y: word.box.minY * Double(page.height), width: word.box.width * Double(page.width), height: word.box.height * Double(page.height)).integral
+            let greys = Set(pixels(page.cropping(to: part)!))
+            #expect(greys.contains { $0 > 0 && $0 < 255 } != isHidden, "\(words.text(of: word))")
+        }
+    }
+
+    /// Two letters are enough when they're somebody's name.
+    @Test func checksShortNames() async throws {
+        let source = try Source(data: Paper.pdf(["Dear Li,\nthe Canadian list is ready.", "Li will like it."]))
+        var markup = Markup(marks: try await source.read(page: 0).marks)
+        #expect(markup.marks.map(\.text) == ["Li"])
+        markup.setHidden(true)
+        let check = try await Check.copy(try await Export.copy(of: source, markup, as: .pdf), against: markup)
+        #expect(!check.failed && check.elsewhere.map(\.page) == [1] && check.elsewhere.map(\.text) == ["Li"])
+    }
+
     /// The check has to notice when covering didn't work.
+    /// Nothing was covered here, so the check has to say so, whatever the number touches.
+    @Test(arguments: ["521-44-7093A", "Phone312-555-0148", "ID4242424242424242"]) func noticesNumbersNextToLetters(_ text: String) async throws {
+        let image = Paper.picture("Number \(text) here"), source = try Source(data: Paper.file(image))
+        let check = try await Check.page(image, 0, against: hideAll(source))
+        #expect(check.failed, "\(text)")
+    }
+
     @Test func noticesABrokenCopy() async throws {
         let source = try Source(data: Paper.pdf([secret])), markup = try await hideAll(source)
         let untouched = try await Export.copy(of: source, Markup(marks: markup.marks.map { var mark = $0; mark.isHidden = false; return mark }), as: .pdf)

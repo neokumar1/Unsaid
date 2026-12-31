@@ -172,7 +172,7 @@ final class Sheet: NSView {
     func show(_ markup: Markup, page: Int, selection: Mark.ID?) {
         let isNewPage = page != self.page
         (self.markup, self.page, self.selection) = (markup, page, selection)
-        marks = markup.marks.filter { $0.page == page }
+        marks = markup.outcome.filter { $0.page == page }
         labels = markup.labels
         guard let image else { return }
         CATransaction.begin()
@@ -185,6 +185,8 @@ final class Sheet: NSView {
             var layers = bars[mark.id] ?? []
             while layers.count > mark.boxes.count { layers.removeLast().layer.removeFromSuperlayer() }
             for (index, box) in mark.boxes.enumerated() {
+                // As in the copy: ink over yellow, and a large bar over what lies under it. A yellow one hides nothing.
+                defer { layers[index].layer.zPosition = mark.isHidden ? 1 + mark.area / 2 : 0.5 - mark.area / 2 }
                 let isNew = index >= layers.count
                 if isNew {
                     let bar = Bar()
@@ -228,8 +230,9 @@ final class Sheet: NSView {
     private var drag: Drag?
 
     private func mark(at point: CGPoint) -> Mark? {
-        // A small mark on a big one stays within reach.
-        marks.filter { $0.boxes.contains { pixels($0).contains(point) } }.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        let here = marks.filter { $0.boxes.contains { pixels($0).contains(point) } }
+        // A small mark on a big one stays within reach, but not one that's hidden below a bar.
+        return here.filter { mark in !here.contains { $0.isHidden && $0.covers(mark) && !mark.covers($0) } }.min { $0.area < $1.area }
     }
 
     /// The edges of the selected mark, a few points wide on screen.

@@ -27,19 +27,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
-/// Files that wait for a window.
+/// What waits for an empty window.
 @Observable
 final class Inbox {
+    typealias Item = (Desk) -> Void
     static let shared = Inbox()
-    private(set) var waiting: [URL] = []
+    private(set) var waiting: [Item] = []
 
-    func add(_ urls: [URL]) { waiting += urls }
-    func take() -> URL? { waiting.isEmpty ? nil : waiting.removeFirst() }
+    func add(_ urls: [URL]) { waiting += urls.map { url in { $0.open(url) } } }
+    func take() -> Item? { waiting.isEmpty ? nil : waiting.removeFirst() }
+
+    /// A window that has something in it keeps it, with all its marks.
+    func open(in desk: Desk, otherwise newWindow: () -> Void, _ item: @escaping Item) {
+        if desk.isEmpty { item(desk) } else { waiting.append(item); newWindow() }
+    }
 }
 
 /// What the menus can ask of the window in front.
 struct Actions {
-    var choose: () -> Void, save: () -> Void, copy: () -> Void
+    var choose: () -> Void, paste: () -> Void, save: () -> Void, copy: () -> Void
 }
 
 // Written out, because the short form needs Xcode.
@@ -66,12 +72,12 @@ private struct Menus: Commands {
         CommandGroup(after: .newItem) {
             Button("Open…") { if let actions { actions.choose() } else { openWindow(id: "desk") } }.keyboardShortcut("o")
         }
-        CommandGroup(replacing: .saveItem) {
+        CommandGroup(after: .saveItem) {
             Button("Save Clean Copy…") { actions?.save() }.keyboardShortcut("s").disabled(desk?.canSave != true)
         }
         CommandGroup(after: .pasteboard) {
             Divider()
-            Button("Open from Clipboard") { desk?.paste() }.keyboardShortcut("v", modifiers: [.command, .shift]).disabled(desk == nil)
+            Button("Open from Clipboard") { actions?.paste() }.keyboardShortcut("v", modifiers: [.command, .shift]).disabled(actions == nil)
             Button("Copy Clean Page") { actions?.copy() }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(desk?.canSave != true)
             Divider()
             Button("Find and Hide…") { desk?.searches += 1 }.keyboardShortcut("f").disabled(desk?.isEmpty != false)

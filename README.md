@@ -10,7 +10,7 @@ The letter and everyone in it are made up.
 
 ## What it does
 
-- **Finds** names, addresses, emails, phone numbers, card numbers, Social Security numbers, IP addresses and faces. Scanned pages are read too.
+- **Finds** names, addresses, emails, phone numbers, card numbers, Social Security and tax numbers, IP addresses and faces. Scanned pages are read too.
 - **Hides what you choose:** one mark, a whole kind, or everything. Draw a bar over anything it missed, or type a word to hide it on every page.
 - **Keeps PDFs searchable.** The words you didn't hide can still be found and copied.
 - **Copies a page straight to the clipboard**, for a quick screenshot in a chat.

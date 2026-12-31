@@ -4,8 +4,9 @@ import Vision
 
 /// Reads a picture the way a person would: only what can be seen.
 public enum Eyes {
-    /// Vision makes tall pictures smaller before it reads them, so a long screenshot is read in pieces.
-    static let tallest = 3600, overlap = 240
+    /// Vision makes large pictures smaller before it reads them, and cuts long lines in the middle of a number.
+    /// It reads a Letter or A4 page at 200 dots to the inch best, so whatever is larger is read in pieces of that size.
+    private static let piece = CGSize(width: 1700, height: 2340)
 
     /// macOS prepares its text reader once for every new app, which can take a minute or two. This starts it early.
     public static func prepare() async {
@@ -19,26 +20,86 @@ public enum Eyes {
     }
 
     public static func read(_ image: CGImage) async throws -> Words {
+        let size = CGSize(width: image.width, height: image.height), isLarge = size.width > piece.width || size.height > piece.height
+        var words = Words()
+        try await (isLarge ? readPieces(image, size) : readPiece(image)).forEach { words.add(line: $0) }
+        return words
+    }
+
+    private static func readPieces(_ image: CGImage, _ size: CGSize) async throws -> [[Word]] {
+        // A cut could run through large letters, so those are read from a smaller picture of everything.
+        let scale = min(1, piece.height / max(size.width, size.height)), overlap = 400.0
+        guard let small = smaller(image, scale) else { throw Source.Problem.damaged }
+        let large = try await readOnce(small).filter { frame(of: $0).height * size.height >= max(40, 24 / scale) }
         var lines: [[Word]] = []
-        let height = Double(image.height), step = Double(tallest - overlap)
-        let pieces = image.height <= tallest ? 1 : Int((Double(image.height - overlap) / step).rounded(.up))
-        for piece in 0..<pieces {
-            let top = Double(piece) * step
-            let area = CGRect(x: 0, y: top, width: Double(image.width), height: min(Double(tallest), height - top))
-            guard let part = pieces == 1 ? image : image.cropping(to: area) else { continue }
-            // Each line counts in the piece where it's further from the edge.
-            let from = piece == 0 ? 0 : top + Double(overlap) / 2, to = piece == pieces - 1 ? height : top + step + Double(overlap) / 2
-            for line in try await readPiece(part) {
-                let line = line.map { word in
-                    (text: word.text, box: CGRect(x: word.box.minX, y: (top + word.box.minY * area.height) / height, width: word.box.width, height: word.box.height * area.height / height))
+        for (top, bottom, counts) in pieces(size.height, of: piece.height, overlap: 240) {
+            let above = Array((lines + large).joined()), row = lines.count
+            for (start, right, _) in pieces(size.width, of: piece.width, overlap: overlap) {
+                // A long address can be wider than the overlap, so the next piece begins where the word that was cut does.
+                let cut = start + overlap, isCut = lines[row...].compactMap(\.last?.box).filter { $0.maxX * size.width > cut - $0.height * size.height / 2 }
+                let left = max(0, isCut.reduce(start) { min($0, ($1.minX * size.width - 20).rounded(.down)) })
+                let area = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+                guard let part = image.cropping(to: area) else { continue }
+                let before = lines.count
+                for line in try await readPiece(part) {
+                    let line = line.map { word in
+                        (text: word.text, box: CGRect(x: (left + word.box.minX * area.width) / size.width, y: (top + word.box.minY * area.height) / size.height, width: word.box.width * area.width / size.width, height: word.box.height * area.height / size.height))
+                    }.filter { !isCovered($0, by: above) }
+                    guard !line.isEmpty, counts.contains(frame(of: line).midY * size.height) else { continue }
+                    lines.append(contentsOf: join(line, to: &lines[row..<before], cut: cut / size.width, size))
                 }
-                let middle = line.reduce(CGRect.null) { $0.union($1.box) }.midY * height
-                if middle >= from, middle < to { lines.append(line) }
             }
         }
-        var words = Words()
-        lines.forEach { words.add(line: $0) }
-        return words
+        // Each large line in front of the first smaller one below it.
+        for line in large { lines.insert(line, at: lines.firstIndex { frame(of: $0).minY > frame(of: line).minY } ?? lines.count) }
+        return lines
+    }
+
+    /// Continues a line that began in the piece to the left, and gives back what doesn't belong to one.
+    /// The two pieces may split words in different places, so nothing is left out unless it's there already.
+    private static func join(_ line: [Word], to lines: inout ArraySlice<[Word]>, cut: Double, _ size: CGSize) -> [[Word]] {
+        let near = line[0].box.height * size.height / size.width
+        let start = lines.indices.filter { index in
+            // The word in the same place, because on a photo a line can climb.
+            let last = lines[index].last!.box, same = line.min { abs($0.box.minX - last.minX) < abs($1.box.minX - last.minX) }!.box
+            return isLevel(last, same) && line[0].box.minX - last.maxX < near
+        }.max { lines[$0].last!.box.maxX < lines[$1].last!.box.maxX }
+        let known = Array(lines.joined())
+        guard let start else { return [line.filter { !isCovered($0, by: known) }].filter { !$0.isEmpty } }
+        var rest: [Word] = []
+        for word in line {
+            let last = lines[start].last!.box
+            // The cut may have run through the last word, and even with nearly all of it, a digit can be gone.
+            let isWhole = last.maxX > cut - near / 2 && word.box.minX < last.minX + near / 5 && word.box.maxX > last.minX + near / 5
+            if isWhole || word.box.maxX > last.maxX + near / 5 {
+                while let last = lines[start].last, last.box.minX > word.box.minX - near / 5 { lines[start].removeLast() }
+                lines[start].append(word)
+            } else if !isCovered(word, by: known) { rest.append(word) }
+        }
+        return rest.isEmpty ? [] : [rest]
+    }
+
+    private static func isLevel(_ one: CGRect, _ other: CGRect) -> Bool { abs(one.midY - other.midY) < min(one.height, other.height) / 2 }
+
+    private static func isCovered(_ word: Word, by known: some Sequence<Word>) -> Bool {
+        known.reduce(0) { isLevel($1.box, word.box) ? $0 + max(0, min($1.box.maxX, word.box.maxX) - max($1.box.minX, word.box.minX)) : $0 } > word.box.width * 0.8
+    }
+
+    /// Overlapping pieces, and which part of each counts. Those parts overlap a little too, because a line never gets quite the same box twice.
+    private static func pieces(_ length: Double, of longest: Double, overlap: Double) -> [(from: Double, to: Double, counts: Range<Double>)] {
+        let step = longest - overlap, count = length <= longest ? 1 : Int(((length - overlap) / step).rounded(.up))
+        return (0..<count).map { index in
+            let from = Double(index) * step, to = min(length, from + longest)
+            return (from, to, (index == 0 ? 0 : from + overlap / 2 - 10)..<(index == count - 1 ? length + 1 : to - overlap / 2 + 10))
+        }
+    }
+
+    private static func smaller(_ image: CGImage, _ scale: Double) -> CGImage? {
+        let width = Int(Double(image.width) * scale), height = max(1, Int(Double(image.height) * scale))
+        guard width > 0, let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()
     }
 
     /// Vision sometimes leaves out lines, often all the long ones on a page, and says nothing about it.

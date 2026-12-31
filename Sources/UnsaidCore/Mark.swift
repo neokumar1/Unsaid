@@ -52,8 +52,27 @@ public struct Markup: Equatable, Sendable {
 
     public init(marks: [Mark] = [], look: Look = Look()) { (self.marks, self.look) = (marks, look) }
 
-    public var hidden: [Mark] { marks.filter(\.isHidden) }
-    public var waiting: [Mark] { marks.filter { !$0.isHidden } }
+    /// The marks as they'll be in the copy: whatever lies under a hidden bar is hidden with it, and yellow again once the bar is gone.
+    public var outcome: [Mark] {
+        let bars = Dictionary(grouping: marks.filter { $0.isHidden && $0.kind.isByHand }, by: \.page)
+        guard !bars.isEmpty else { return marks }
+        return marks.map { mark in
+            var mark = mark
+            if !mark.isHidden { mark.isHidden = bars[mark.page]?.contains { $0.covers(mark) } == true }
+            return mark
+        }
+    }
+    /// Adds a detail that reading found, unless it's there already. A face or a bar lies over a detail and doesn't replace it.
+    /// One page can have all of a name when macOS saw only a part of it on another, and then the part grows.
+    public mutating func add(_ new: Mark) {
+        guard !marks.contains(where: { !$0.kind.isByHand && $0.kind != .face && $0.covers(new, entirely: true) }) else { return }
+        let parts = marks.filter { $0.kind == new.kind && new.covers($0, entirely: true) }
+        marks.removeAll { mark in parts.contains { $0.id == mark.id } }
+        marks.append(Mark(id: parts.first?.id ?? new.id, new.kind, new.text, page: new.page, boxes: new.boxes, isHidden: parts.contains(where: \.isHidden), look: parts.first?.look))
+    }
+
+    public var hidden: [Mark] { outcome.filter(\.isHidden) }
+    public var waiting: [Mark] { outcome.filter { !$0.isHidden } }
     public func look(of mark: Mark) -> Look { mark.look ?? look }
 
     public subscript(id: Mark.ID) -> Mark? {
@@ -81,8 +100,9 @@ public struct Markup: Equatable, Sendable {
     /// also where only the first or the last name is written.
     public var labels: [Mark.ID: String] {
         var labels: [Mark.ID: String] = [:]
+        let hidden = hidden
         for kind in Kind.allCases {
-            let marks = marks.filter { $0.kind == kind && $0.isHidden }
+            let marks = hidden.filter { $0.kind == kind }
             var numbers: [String: Int] = [:], count = 0
             // Whole names first, so "Marta" finds "Marta Lindqvist" even when it comes earlier.
             let people = kind == .name ? Set(marks.map { Words.plain($0.text) }).filter { $0.contains(" ") } : []

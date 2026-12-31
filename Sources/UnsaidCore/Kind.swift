@@ -34,6 +34,8 @@ public enum Kind: String, CaseIterable, Sendable {
         }
     }
 
+    public var isByHand: Bool { self == .search || self == .drawn }
+
     /// When two kinds claim the same words, the one that's harder to match by accident wins.
     static let byCertainty: [Kind] = [.email, .card, .ssn, .ip, .address, .phone, .name]
 }

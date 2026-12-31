@@ -12,8 +12,9 @@ let package = Package(
         .executableTarget(name: "Unsaid", dependencies: ["UnsaidCore", "UnsaidPress"], exclude: ["Resources"], swiftSettings: [.defaultIsolation(MainActor.self)]),
         // Developer tool: made-up documents to try, the icon, and a check of a finished file from the command line.
         .executableTarget(name: "UnsaidRender", dependencies: ["UnsaidCore", "UnsaidPress"]),
-        .testTarget(name: "UnsaidCoreTests", dependencies: ["UnsaidCore"]),
-        .testTarget(name: "UnsaidPressTests", dependencies: ["UnsaidCore", "UnsaidPress"]),
-        .testTarget(name: "UnsaidTests", dependencies: ["Unsaid"], swiftSettings: [.defaultIsolation(MainActor.self)]),
+        .target(name: "TestPaper", path: "Tests/TestPaper"),
+        .testTarget(name: "UnsaidCoreTests", dependencies: ["UnsaidCore", "TestPaper"]),
+        .testTarget(name: "UnsaidPressTests", dependencies: ["UnsaidCore", "UnsaidPress", "TestPaper"]),
+        .testTarget(name: "UnsaidTests", dependencies: ["Unsaid", "TestPaper"], swiftSettings: [.defaultIsolation(MainActor.self)]),
     ]
 )

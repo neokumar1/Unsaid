@@ -4,11 +4,11 @@ import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
 
-/// Made-up documents.
-enum Paper {
-    static let white = CGColor(gray: 1, alpha: 1), black = CGColor(gray: 0, alpha: 1)
+/// Made-up documents, for every test.
+public enum Paper {
+    public static let white = CGColor(gray: 1, alpha: 1), black = CGColor(gray: 0, alpha: 1)
 
-    static func write(_ text: String, at point: CGPoint, size: Double, _ context: CGContext, _ color: CGColor = black) {
+    public static func write(_ text: String, at point: CGPoint, size: Double, _ context: CGContext, _ color: CGColor = black) {
         let font = CTFontCreateWithName("Helvetica" as CFString, size, nil)
         for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             context.textPosition = CGPoint(x: point.x, y: point.y - Double(index) * size * 1.6)
@@ -16,28 +16,32 @@ enum Paper {
         }
     }
 
-    static func picture(_ text: String, width: Int = 1200, height: Int = 400, size: Double = 40, paper: CGColor = white, ink: CGColor = black) -> CGImage {
+    public static func picture(_ text: String, width: Int = 1200, height: Int = 400, size: Double = 40, paper: CGColor = white, ink: CGColor = black, tilt: Double = 0) -> CGImage {
         let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
         context.setFillColor(paper)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        // Around the middle of the page, in degrees.
+        context.translateBy(x: Double(width) / 2, y: Double(height) / 2)
+        context.rotate(by: tilt * .pi / 180)
+        context.translateBy(x: Double(-width) / 2, y: Double(-height) / 2)
         write(text, at: CGPoint(x: 60, y: Double(height) - 60 - size), size: size, context, ink)
         return context.makeImage()!
     }
 
-    static func file(_ image: CGImage, _ type: UTType = .png, _ properties: [CFString: Any] = [:]) -> Data {
+    public static func file(_ image: CGImage, _ type: UTType = .png, _ properties: [CFString: Any] = [:]) -> Data {
         let data = NSMutableData(), destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)!
         CGImageDestinationAddImage(destination, image, properties as CFDictionary)
         CGImageDestinationFinalize(destination)
         return data as Data
     }
 
-    static func pdf(_ pages: [String], also: (PDFDocument) -> Void = { _ in }) -> Data {
+    public static func pdf(_ pages: [String], ink: CGColor = black, also: (PDFDocument) -> Void = { _ in }) -> Data {
         let data = NSMutableData()
         var paper = CGRect(x: 0, y: 0, width: 612, height: 792)
         let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &paper, nil)!
         for page in pages {
             context.beginPDFPage(nil)
-            write(page, at: CGPoint(x: 72, y: 700), size: 13, context)
+            write(page, at: CGPoint(x: 72, y: 700), size: 13, context, ink)
             context.endPDFPage()
         }
         context.closePDF()
@@ -47,7 +51,7 @@ enum Paper {
     }
 
     /// Written by hand, because PDFKit can't attach files.
-    static func pdfWithAttachment(_ secret: String) -> Data {
+    public static func pdfWithAttachment(_ secret: String) -> Data {
         let text = "BT /F1 14 Tf 72 700 Td (Call Daniel Okafor at \\(312\\) 555-0148.) Tj ET"
         let objects = [
             "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(notes.txt) 6 0 R] >> >> >>",

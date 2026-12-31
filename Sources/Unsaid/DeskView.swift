@@ -8,6 +8,8 @@ struct DeskView: View {
     @State private var password = ""
     @State private var asksAbout: Way?
     @State private var window: NSWindow?
+    /// SwiftUI may keep the view of a window that's gone, and a file must not open there.
+    @State private var isClosed = false
     @Environment(\.undoManager) private var undo
     @Environment(\.openWindow) private var openWindow
 
@@ -15,20 +17,7 @@ struct DeskView: View {
     private enum Way { case save, copy }
 
     var body: some View {
-        content
-            .frame(minWidth: 780, minHeight: 540)
-            .background { WindowFinder { window = $0 } }
-            .navigationTitle(desk.isEmpty ? "Unsaid" : desk.name)
-            .navigationSubtitle(desk.pageCount > 1 ? "Page \(desk.page + 1) of \(desk.pageCount)" : "")
-            .toolbar { if !desk.isEmpty { tools } }
-            .onDrop(of: [.fileURL, .pdf, .image], isTargeted: $isTargeted) { drop($0) }
-            .focusedSceneValue(\.desk, desk)
-            .focusedSceneValue(\.actions, Actions(choose: choose, save: { leave(.save) }, copy: { leave(.copy) }))
-            // A file from Finder goes to an empty window, and gets a new one only if there's none.
-            .handlesExternalEvents(preferring: desk.isEmpty ? ["*"] : [], allowing: desk.isEmpty ? ["*"] : [])
-            .onAppear { desk.undo = undo; claim() }
-            .onChange(of: undo) { desk.undo = undo }
-            .onChange(of: Inbox.shared.waiting) { claim() }
+        opening
             .sheet(isPresented: .constant(desk.job != nil)) { if let job = desk.job { JobView(desk: desk, job: job) } }
             .sheet(item: Bindable(desk).report) { ReportView(desk: desk, report: $0) }
             .alert(desk.problem ?? "", isPresented: Binding { desk.problem != nil && desk.locked == nil } set: { if !$0 { desk.problem = nil } }) {}
@@ -45,8 +34,28 @@ struct DeskView: View {
             .dismissalConfirmationDialog("Close without saving a clean copy?", shouldPresent: desk.isEdited) { Button("Close", role: .destructive) {} } message: { Text("Unsaid doesn't keep your marks. The original stays as it is.") }
     }
 
+    /// The window and the ways into it.
+    private var opening: some View {
+        content
+            .frame(minWidth: 780, minHeight: 540)
+            .background { WindowFinder { window = $0 }.onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification), perform: closed) }
+            .navigationTitle(desk.isEmpty ? "Unsaid" : desk.name)
+            .navigationSubtitle(desk.pageCount > 1 ? "Page \(desk.page + 1) of \(desk.pageCount)" : "")
+            .toolbar { if !desk.isEmpty { tools } }
+            .onDrop(of: [.fileURL, .pdf, .image], isTargeted: $isTargeted) { drop($0) }
+            .focusedSceneValue(\.desk, desk)
+            .focusedSceneValue(\.actions, actions)
+            // A file from Finder goes to an empty window, and gets a new one only if there's none.
+            .handlesExternalEvents(preferring: desk.isEmpty ? ["*"] : [], allowing: desk.isEmpty ? ["*"] : [])
+            .onAppear { (desk.undo, isClosed) = (undo, false); claim() }
+            .onChange(of: undo) { desk.undo = undo }
+            .onChange(of: Inbox.shared.waiting.count) { claim() }
+    }
+
+    private var actions: Actions { Actions(choose: choose, paste: paste, save: { leave(.save) }, copy: { leave(.copy) }) }
+
     @ViewBuilder private var content: some View {
-        if desk.isEmpty { Poster(desk: desk, isTargeted: isTargeted, choose: choose) } else {
+        if desk.isEmpty { Poster(isTargeted: isTargeted, choose: choose, paste: paste) } else {
             HStack(spacing: 0) {
                 if desk.pageCount > 1 { PageList(desk: desk); Divider() }
                 PageView(desk: desk)
@@ -70,13 +79,12 @@ struct DeskView: View {
 
     /// Files from Finder and the Dock wait here for an empty window.
     private func claim() {
-        guard desk.isEmpty, let url = Inbox.shared.take() else { return }
-        desk.open(url)
+        guard !isClosed, desk.isEmpty, let item = Inbox.shared.take() else { return }
+        item(desk)
     }
 
-    private func open(_ url: URL) {
-        if desk.isEmpty { desk.open(url) } else { Inbox.shared.add([url]); openWindow(id: "desk") }
-    }
+    private func open(_ item: @escaping Inbox.Item) { Inbox.shared.open(in: desk, otherwise: { openWindow(id: "desk") }, item) }
+    private func paste() { desk.paste { openWindow(id: "desk") } }
 
     private func choose() {
         let panel = NSOpenPanel()
@@ -84,17 +92,17 @@ struct DeskView: View {
         panel.allowsMultipleSelection = true
         guard let window else { return }
         panel.beginSheetModal(for: window) { answer in
-            if answer == .OK { panel.urls.forEach(open) }
+            if answer == .OK { panel.urls.forEach { url in open { $0.open(url) } } }
         }
     }
 
     private func drop(_ items: [NSItemProvider]) -> Bool {
         for item in items {
             if item.canLoadObject(ofClass: URL.self), item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
-                _ = item.loadObject(ofClass: URL.self) { url, _ in if let url { Task { @MainActor in open(url) } } }
+                _ = item.loadObject(ofClass: URL.self) { url, _ in if let url { Task { @MainActor in open { $0.open(url) } } } }
             } else if let type = [UTType.pdf, .png, .jpeg, .tiff, .image].first(where: { item.hasItemConformingToTypeIdentifier($0.identifier) }) {
                 let name = item.suggestedName ?? (type == .pdf ? "Dropped.pdf" : "Dropped.png")
-                _ = item.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in if let data { Task { @MainActor in desk.open(data, named: name) } } }
+                _ = item.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in if let data { Task { @MainActor in open { $0.open(data, named: name) } } } }
             }
         }
         return true
@@ -105,10 +113,13 @@ struct DeskView: View {
         let typed = password
         (password, desk.locked, desk.problem) = ("", nil, nil)
         // The alert has to be gone before it can come back.
-        Task { desk.open(locked.data, named: locked.name, password: typed) }
+        Task { open { $0.open(locked.data, named: locked.name, password: typed) } }
     }
 
     // MARK: Out
+
+    /// Nobody waits for the rest of a long document in a window that's gone.
+    private func closed(_ note: Notification) { if let window, note.object as? NSWindow === window { isClosed = true; desk.close() } }
 
     private func leave(_ way: Way) {
         guard desk.canSave else { return }
@@ -155,11 +166,12 @@ private struct PageList: View {
     let desk: Desk
 
     var body: some View {
+        let marks = desk.markup.outcome
         ScrollViewReader { list in
             ScrollView {
                 LazyVStack(spacing: 10) {
                     ForEach(0..<desk.pageCount, id: \.self) { page in
-                        Button { desk.page = page } label: { Row(page: page, size: desk.source?.sizes[page] ?? .zero, marks: desk.markup.marks.filter { $0.page == page }, isChosen: desk.page == page) }.buttonStyle(.plain)
+                        Button { desk.page = page } label: { Row(page: page, size: desk.source?.sizes[page] ?? .zero, marks: marks.filter { $0.page == page }, isChosen: desk.page == page) }.buttonStyle(.plain)
                     }
                 }
                 .padding(.vertical, 16)
