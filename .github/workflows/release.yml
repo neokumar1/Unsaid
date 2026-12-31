@@ -1,0 +1,43 @@
+name: Release
+
+# Pushing a tag such as v1.0.0 makes a draft. Nobody sees it until you publish it.
+on:
+  push:
+    tags: [v*]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Make a draft
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: write # the draft
+      id-token: write # the proof of where Unsaid.dmg was built
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test
+        run: make test
+      - name: Build
+        run: scripts/release.sh "$GITHUB_REF_NAME"
+      - name: Open and quit it
+        run: scripts/swift.sh scripts/check-app.swift build/Unsaid.app
+
+      # Lets anyone check that the download was built here, from this source.
+      - name: Prove where it was built
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: build/release/Unsaid.dmg
+
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Unsaid ${GITHUB_REF_NAME#v}" \
+            --notes-file build/release/notes.md build/release/Unsaid.dmg build/release/Unsaid.dmg.sha256
