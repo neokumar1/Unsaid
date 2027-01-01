@@ -2,7 +2,7 @@
 
 Unsaid takes private details out of screenshots, photos and PDFs before you share them. It finds names, addresses, phone and card numbers and marks them in yellow. You decide what goes, and it turns to ink. Then it opens the finished copy and tries to read what you hid.
 
-**[Download Unsaid](https://github.com/neokumar1/Unsaid/releases/latest)** for Macs with Apple silicon and macOS 26 or later. It's free and open source. macOS will warn you the first time you open it: [here's why, and what to do](#install).
+Unsaid is for Macs with Apple silicon and macOS 26 or later. It's free and open source. **There's no download yet.** Until the first release you can [build it yourself](#install) with one command.
 
 <img src="docs/pictures/letter.png" width="900" alt="A letter in Unsaid. Names are covered in black ink. An address, phone numbers and emails are still marked in yellow. The side panel counts 10 of 21 hidden.">
 
@@ -39,6 +39,8 @@ There are five ways to hide something, for everything or for one mark at a time.
 
 ## Install
 
+The first release isn't out yet, so for now build it yourself, as shown below. Once it's out:
+
 1. **Download** [Unsaid.dmg](https://github.com/neokumar1/Unsaid/releases/latest) and open it.
 2. **Drag Unsaid onto the Applications folder.**
 3. **Open Unsaid from your Applications folder.** macOS says it can't check it. Click **Done**.
@@ -48,7 +50,7 @@ macOS warns you because Unsaid isn't signed with a paid Apple developer account,
 
 The first file takes a minute or two, while macOS prepares its text reader for a new app. After that, a page takes about a second.
 
-<details>
+<details open>
 <summary>Build it yourself</summary>
 
 You don't need Xcode, only Apple's free command line tools. If you don't have them, run `xcode-select --install` first.
