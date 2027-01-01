@@ -40,7 +40,8 @@ import UnsaidCore
             numbers += own
         }
         let words = try await Eyes.read(Paper.picture(lines.joined(separator: "\n"), width: 5120, height: 2880, size: 26, tilt: tilt))
-        let missed = numbers.filter { words.ranges(of: $0).isEmpty }
+        // macOS 26 sometimes leaves out the space in the middle. What counts is that no digit is lost.
+        let digits = words.string.replacing(" ", with: ""), missed = numbers.filter { !digits.contains($0.replacing(" ", with: "")) }
         #expect(missed.count < 3, "\(missed)")
         #expect(abs(words.all.count - 48 * 7 * 10) < 40, "\(words.all.count)")
     }
@@ -50,7 +51,8 @@ import UnsaidCore
         let people = ["daniel", "marta", "aiko", "priya", "tomasz"].flatMap { first in ["okafor", "lindqvist", "tanaka", "raman", "zielinski"].map { "\(first).\($0)@granitebay-partners-group.example" } }
         let lines = people.enumerated().map { String(repeating: "The kitchen is fine, ", count: 4) + String(repeating: "i", count: $0.offset * 2) + " " + $0.element + " and the pipe" }
         let words = try await Eyes.read(Paper.picture(lines.joined(separator: "\n"), width: 2880, height: 1800, size: 28))
-        let found = Detector.find(in: words.string).filter { $0.kind == .email }.map { words.text(in: $0.range) }
+        // Every macOS puts a space into some of them, and the mark covers the address all the same.
+        let found = Detector.find(in: words.string).filter { $0.kind == .email }.map { words.text(in: $0.range).replacing(" ", with: "") }
         #expect(found.sorted() == people.sorted(), "\(words.string)")
     }
 

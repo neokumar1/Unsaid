@@ -30,7 +30,8 @@ public enum Eyes {
         // A cut could run through large letters, so those are read from a smaller picture of everything.
         let scale = min(1, piece.height / max(size.width, size.height)), overlap = 400.0
         guard let small = smaller(image, scale) else { throw Source.Problem.damaged }
-        let large = try await readOnce(small).filter { frame(of: $0).height * size.height >= max(40, 24 / scale) }
+        // The height of the words, because on a tilted picture a long line of small letters is high too.
+        let large = try await readOnce(small).filter { $0.contains { $0.box.height * size.height >= max(40, 24 / scale) } }
         var lines: [[Word]] = []
         for (top, bottom, counts) in pieces(size.height, of: piece.height, overlap: 240) {
             let above = Array((lines + large).joined()), row = lines.count
