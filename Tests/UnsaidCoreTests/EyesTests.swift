@@ -31,7 +31,11 @@ import UnsaidCore
     @Test(arguments: [0.0, 1]) func readsLargeScreenshots(_ tilt: Double) async throws {
         var numbers: [String] = [], lines: [String] = []
         for row in 0..<48 {
-            let own = (row * 7..<row * 7 + 7).map { String(format: "%04d %04d", 1000 + $0 * 37 % 9000, 1000 + $0 * 7919 % 9000) }
+            // In one line, this is too much for Swift 6.3.
+            let own = (row * 7..<row * 7 + 7).map { (index: Int) -> String in
+                let first = 1000 + index * 37 % 9000, second = 1000 + index * 7919 % 9000
+                return String(format: "%04d %04d", first, second)
+            }
             lines.append(own.map { "Paid for the kitchen and the pipe with " + $0 }.joined(separator: " "))
             numbers += own
         }
