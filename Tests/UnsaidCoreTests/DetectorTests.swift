@@ -12,7 +12,11 @@ private func found(_ kind: Kind, _ text: String) -> [String] {
         // The text reader adds a space here and there.
         (.email, "Write to marta.keller @example.net today", "marta.keller @example.net"), (.email, "Write to tomasz.z@ example.net today", "tomasz.z@ example.net"),
         (.email, "Write to aiko.tanaka. 12@example.com today", "aiko.tanaka. 12@example.com"),
+        (.email, "Write to marta. lindqvist@example.com today", "marta. lindqvist@example.com"),
         (.email, "Write to daniel.okafor(@example.com", "daniel.okafor(@example.com"),
+        // What stands in front and is a detail itself keeps its own mark.
+        (.email, "Contact Priya. priya@example.com", "priya@example.com"), (.name, "Contact Priya. priya@example.com", "Priya"),
+        (.email, "SSN 521.44.7093. bob@example.com", "bob@example.com"), (.ssn, "SSN 521.44.7093. bob@example.com", "521.44.7093"), (.phone, "Call 312.555.0148. bob@example.com", "312.555.0148"),
         (.phone, "Call (312) 555-0148 after five", "(312) 555-0148"),
         (.phone, "Call +49 30 901820 after five", "+49 30 901820"),
         (.card, "Card: 4242 4242 4242 4242", "4242 4242 4242 4242"),

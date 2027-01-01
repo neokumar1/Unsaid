@@ -12,7 +12,6 @@ public enum Detector {
         var found: [Finding] = []
         func add(_ kind: Kind, _ range: NSRange) { found.append(Finding(kind: kind, range: range)) }
 
-        for match in email.matches(in: string, range: whole) { add(.email, match.range) }
         for match in cards.flatMap({ $0.matches(in: string, range: whole) }) where isCard(text.substring(with: match.range(at: 1))) { add(.card, match.range(at: 1)) }
         for match in ssn.matches(in: string, range: whole) { add(.ssn, match.range) }
         for match in ssnAfterItsName.matches(in: string, range: whole) { add(.ssn, match.range(at: 1)) }
@@ -26,6 +25,11 @@ public enum Detector {
             }
         }
         for range in names(in: string) { add(.name, range) }
+        for match in email.matches(in: string, range: whole) {
+            // "Ask Priya. priya@example.com": as a name, the word in front keeps its own mark, so that it's looked for on other pages too.
+            let front = match.range(at: 1), isMarked = front.length > 0 && found.contains { NSUnionRange($0.range, front) == $0.range }
+            add(.email, isMarked ? match.range(at: 2) : match.range)
+        }
 
         var kept: [Finding] = []
         for kind in Kind.byCertainty {
@@ -40,7 +44,8 @@ public enum Detector {
     private static func pattern(_ pattern: String) -> NSRegularExpression { try! NSRegularExpression(pattern: pattern) }
 
     /// The text reader sometimes sees a space after a dot, or a space or half a bracket next to the @. In front of it, only after something like marta.keller: "Thanks @john" is no email.
-    private static let email = pattern(#"(?i)(?:[a-z0-9]+[._][a-z0-9._%+\-]*[._\-] )?(?:[a-z0-9._%+'\-]+|[a-z0-9]+[._%+\-][a-z0-9._%+'\-]*[ (])@\s?[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,}"#)
+    /// Whether "again. bob@example.com" is one address or the end of a sentence, nobody can tell, so the word in front counts. A number doesn't: it may be a detail of its own.
+    private static let email = pattern(#"(?i)(?:(?<![a-z0-9._%+\-])((?=[0-9._%+\-]*[a-z])[a-z0-9._%+\-]*[a-z0-9])[._%+\-]*[._\-] )?((?:[a-z0-9._%+'\-]+|[a-z0-9]+[._%+\-][a-z0-9._%+'\-]*[ (])@\s?[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,})"#)
     /// The ways cards print them, then any other spacing. What follows, such as the date, isn't part of the number.
     /// Each is only looked at, so a number in front that could be the start of a card doesn't use up the real one.
     private static let cards = [#"\d{4}S?\d{4}S?\d{4}S?\d{4}"#, #"\d{4}S?\d{6}S?\d{4,5}"#, #"\d{12,19}"#, #"\d(?:[ \-]?\d){11,18}"#].map { layout in

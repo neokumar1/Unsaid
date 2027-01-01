@@ -129,7 +129,6 @@ private let secret = "Call Daniel Okafor at (312) 555-0148\nor write to daniel.o
         #expect(!check.failed && check.elsewhere.map(\.page) == [1] && check.elsewhere.map(\.text) == ["Li"])
     }
 
-    /// The check has to notice when covering didn't work.
     /// Nothing was covered here, so the check has to say so, whatever the number touches.
     @Test(arguments: ["521-44-7093A", "Phone312-555-0148", "ID4242424242424242"]) func noticesNumbersNextToLetters(_ text: String) async throws {
         let image = Paper.picture("Number \(text) here"), source = try Source(data: Paper.file(image))
@@ -137,6 +136,7 @@ private let secret = "Call Daniel Okafor at (312) 555-0148\nor write to daniel.o
         #expect(check.failed, "\(text)")
     }
 
+    /// The check has to notice when covering didn't work.
     @Test func noticesABrokenCopy() async throws {
         let source = try Source(data: Paper.pdf([secret])), markup = try await hideAll(source)
         let untouched = try await Export.copy(of: source, Markup(marks: markup.marks.map { var mark = $0; mark.isHidden = false; return mark }), as: .pdf)
@@ -158,12 +158,14 @@ private let secret = "Call Daniel Okafor at (312) 555-0148\nor write to daniel.o
         #expect(try await Check.copy(boxed.dataRepresentation()!, against: markup).failed)
     }
 
-    @Test func tellsWhatIsWrittenElsewhere() async throws {
-        let source = try Source(data: Paper.pdf([secret, "On the next page, (312) 555-0148 comes back."]))
+    /// The word in front of an address is hidden with it, and isn't there the next time.
+    @Test(arguments: [(secret, "On the next page, (312) 555-0148 comes back.", Kind.phone), ("The kitchen is fine again. bob.keller@example.com", "Or write to bob.keller@example.com today.", .email)])
+    func tellsWhatIsWrittenElsewhere(_ first: String, _ second: String, _ kind: Kind) async throws {
+        let source = try Source(data: Paper.pdf([first, second]))
         var markup = try await hideAll(source)
         markup.marks.removeAll { $0.page == 1 }
         let check = try await Check.copy(try await Export.copy(of: source, markup, as: .pdf), against: markup)
-        #expect(!check.failed && check.elsewhere.map(\.page) == [1] && check.elsewhere.first?.kind == .phone)
+        #expect(!check.failed && check.elsewhere.map(\.page) == [1] && check.elsewhere.first?.kind == kind)
     }
 }
 

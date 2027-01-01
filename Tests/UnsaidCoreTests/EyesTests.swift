@@ -44,7 +44,7 @@ import UnsaidCore
     /// An address can be wider than the overlap of two pieces, and half of one isn't an address anymore.
     @Test func readsLongAddressesWhereThePiecesMeet() async throws {
         let people = ["daniel", "marta", "aiko", "priya", "tomasz"].flatMap { first in ["okafor", "lindqvist", "tanaka", "raman", "zielinski"].map { "\(first).\($0)@granitebay-partners-group.example" } }
-        let lines = people.enumerated().map { String(repeating: "The kitchen is fine. ", count: 4) + String(repeating: "i", count: $0.offset * 2) + " " + $0.element + " and the pipe" }
+        let lines = people.enumerated().map { String(repeating: "The kitchen is fine, ", count: 4) + String(repeating: "i", count: $0.offset * 2) + " " + $0.element + " and the pipe" }
         let words = try await Eyes.read(Paper.picture(lines.joined(separator: "\n"), width: 2880, height: 1800, size: 28))
         let found = Detector.find(in: words.string).filter { $0.kind == .email }.map { words.text(in: $0.range) }
         #expect(found.sorted() == people.sorted(), "\(words.string)")

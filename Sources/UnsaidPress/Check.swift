@@ -47,12 +47,14 @@ public struct Check: Sendable {
         var done: Set<String> = []
         let hidden = markup.hidden
         for mark in hidden where mark.kind != .face {
+            // In front of an address there can be the end of a sentence. Elsewhere the address stands without it.
+            let text = mark.kind == .email ? mark.text.replacing(/^[^\s@]+ (?=[^\s@(])/, with: "") : mark.text
             // Two letters say too little to look for them everywhere, unless they're somebody's name.
-            let plain = Words.plain(mark.text)
+            let plain = Words.plain(text)
             guard mark.kind == .name || plain.filter({ $0 != " " }).count > 2, done.insert(plain).inserted else { continue }
-            for found in Source.marks(saying: mark.text, kind: mark.kind, in: reading, invisibleToo: true) {
+            for found in Source.marks(saying: text, kind: mark.kind, in: reading, invisibleToo: true) {
                 let below = hidden.contains { $0.page == reading.page && $0.covers(found) }
-                leaks.append(Leak(text: mark.text, kind: mark.kind, page: reading.page, isUnderMark: below, boxes: found.boxes))
+                leaks.append(Leak(text: text, kind: mark.kind, page: reading.page, isUnderMark: below, boxes: found.boxes))
             }
         }
     }
