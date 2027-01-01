@@ -15,6 +15,12 @@ rm -rf "$out"
 mkdir -p "$out"
 awk -v heading="## $version" 'index($0, "## ") == 1 { on = index($0, heading) == 1; next } on' CHANGELOG.md > "$out/notes.md"
 grep -q '[^[:space:]]' "$out/notes.md" || fail "CHANGELOG.md says nothing about $version."
+cat >> "$out/notes.md" <<'EOF'
+
+**Install:** open `Unsaid.dmg` and drag Unsaid onto Applications. The first time you open it, macOS warns you, because Unsaid isn't signed with a paid Apple developer account. Click **Done**, then go to **System Settings > Privacy & Security** and click **Open Anyway**. [Here's why, and how to check your download](https://github.com/neokumar1/Unsaid#install).
+
+For Macs with Apple silicon and macOS 26 or later.
+EOF
 
 scripts/bundle.sh
 scripts/make-dmg.sh "$out/Unsaid.dmg"
